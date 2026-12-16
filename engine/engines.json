@@ -1,0 +1,10 @@
+{
+  "universal": {
+    "file": "wearact_daemon.exe",
+    "archs": ["sm_80", "sm_86", "sm_87", "sm_89", "sm_90", "sm_100", "sm_120"],
+    "ptx": ["sm_80", "sm_86", "sm_87", "sm_89", "sm_90", "sm_100", "sm_120"],
+    "built": "2026-12-16",
+    "note": "7 架构 fatbin + PTX，覆盖 A100/30系/Orin/40系/H100/B100/50系；更新架构可用 PTX JIT"
+  },
+  "variants": {}
+}

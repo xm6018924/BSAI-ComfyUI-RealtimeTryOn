@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>BSAI 实时虚拟试穿 · WearAct-480p</title>
+<style>
+  :root { color-scheme: dark; --bg:#0e1116; --panel:#161b22; --line:#242c37; --fg:#e6edf3; --dim:#8b949e; --accent:#3fb950; --warn:#d29922; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:14px; margin:0; font-weight:600; }
+  header .sp { flex:1; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:10px; background:#1f6feb22; color:#58a6ff; border:1px solid #1f6feb55; }
+  main { display:grid; grid-template-columns: 300px 1fr 260px; height: calc(100vh - 49px); }
+  aside { border-right:1px solid var(--line); padding:12px; overflow:auto; }
+  aside.right { border-right:none; border-left:1px solid var(--line); }
+  .stage { position:relative; display:flex; align-items:center; justify-content:center; padding:12px; background:#0a0d12; }
+  canvas#out { max-height:100%; max-width:100%; background:#000; border-radius:8px; box-shadow:0 0 0 1px var(--line); }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:16px 0 8px; }
+  h2:first-child { margin-top:0; }
+  button { font:inherit; padding:7px 12px; border-radius:6px; border:1px solid var(--line); background:#21262d; color:var(--fg); cursor:pointer; }
+  button:hover { background:#2b313a; }
+  button.primary { background:#238636; border-color:#2ea043; }
+  button.danger { background:#8b1a1a; border-color:#b32020; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  select, input[type=file] { width:100%; padding:6px; border-radius:6px; border:1px solid var(--line); background:#0d1117; color:var(--fg); }
+  .row { display:flex; gap:8px; margin-top:8px; }
+  .row > * { flex:1; }
+  .shelf { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .card { border:1px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer; background:#0d1117; }
+  .card.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .card img { width:100%; height:96px; object-fit:cover; display:block; }
+  .card span { display:block; padding:4px 6px; font-size:11px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .stat { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px dashed var(--line); }
+  .stat b { font-weight:600; }
+  .log { height:120px; overflow:auto; background:#0d1117; border:1px solid var(--line); border-radius:6px; padding:6px; font:11px/1.45 Consolas,monospace; color:var(--dim); }
+  .hint { color:var(--dim); font-size:11px; margin-top:6px; }
+  #badge { padding:2px 8px; border-radius:10px; font-size:11px; background:#d2992222; color:var(--warn); border:1px solid #d2992255; }
+  #badge.ok { background:#3fb95022; color:var(--accent); border-color:#3fb95055; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BSAI 实时虚拟试穿</h1>
+  <span class="tag">WearAct-480p · FP8 原生引擎</span>
+  <span class="sp"></span>
+  <span id="badge">引擎未连接</span>
+</header>
+
+<main>
+  <aside>
+    <h2>输入源</h2>
+    <div class="row">
+      <button id="btnCam" class="primary">摄像头</button>
+      <button id="btnStopCam">停止</button>
+    </div>
+    <select id="camSelect" style="margin-top:8px"></select>
+    <div class="row" style="margin-top:12px"><input type="file" id="videoFile" accept="video/*" /></div>
+    <div class="hint">摄像头用 getUserMedia；上传视频按其帧率匀速喂入，循环播放。</div>
+
+    <h2>分辨率</h2>
+    <select id="res">
+      <option value="480x832" selected>480×832 竖版（主档，22fps 目标）</option>
+      <option value="384x672">384×672 竖版（高帧率档）</option>
+    </select>
+
+    <h2>连接</h2>
+    <div class="row">
+      <button id="btnConnect" class="primary">连接引擎</button>
+      <button id="btnDisconnect">断开</button>
+    </div>
+    <div class="row"><button id="btnEngineStart">启动引擎（服务端）</button></div>
+    <div class="hint">首次启动需加载 ~11.7GB 权重，约 20–60 秒。</div>
+
+    <h2>录制</h2>
+    <div class="row">
+      <button id="btnRec">开始录制</button>
+    </div>
+    <div class="hint">录制落到 ComfyUI/output/bsai_tryon_*.mp4，可直接拖进 H3 二采。</div>
+  </aside>
+
+  <section class="stage">
+    <canvas id="out"></canvas>
+  </section>
+
+  <aside class="right">
+    <h2>硬件</h2>
+    <div class="stat"><span>显卡</span><b id="sGpu">–</b></div>
+    <div class="stat"><span>算力</span><b id="sArch">–</b></div>
+    <div class="stat"><span>引擎</span><b id="sEng">–</b></div>
+    <div class="stat"><span>cuDNN</span><b id="sCudnn">–</b></div>
+
+    <h2>实时指标</h2>
+    <div class="stat"><span>出帧</span><b id="sFrames">0</b></div>
+    <div class="stat"><span>块耗时</span><b id="sChunk">–</b></div>
+    <div class="stat"><span>引擎吞吐</span><b id="sFps">–</b></div>
+    <div class="stat"><span>显示帧率</span><b id="sDisp">–</b></div>
+    <div class="stat"><span>发送帧率</span><b id="sSend">–</b></div>
+
+    <h2>衣橱</h2>
+    <div class="shelf" id="shelf"></div>
+    <div class="row"><input type="file" id="garmentFile" accept="image/*" multiple /></div>
+
+    <h2>日志</h2>
+    <div class="log" id="log"></div>
+  </aside>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const out = $('out'), ctx = out.getContext('2d');
+let ws = null, connected = false;
+let stream = null, videoEl = null;
+let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: false });
+let W = 480, H = 832;
+let targetFps = 22;
+let sendTimer = null, running = false, sending = false;
+let sentCount = 0, recvCount = 0, chunkMs = 0, engineFps = 0;
+let lastTick = performance.now(), dispCount = 0, sendCountWindow = 0, dispFps = 0, sendFps = 0;
+let recording = false;
+let currentGarment = '';
+
+function log(msg) {
+  const el = $('log');
+  const line = document.createElement('div');
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+  while (el.childNodes.length > 200) el.removeChild(el.firstChild);
+}
+
+function setBadge(text, ok) {
+  const b = $('badge');
+  b.textContent = text;
+  b.className = ok ? 'ok' : '';
+}
+
+function parseRes() {
+  const [w, h] = $('res').value.split('x').map(Number);
+  W = w; H = h;
+  work.width = W; work.height = H;
+  out.width = W; out.height = H;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+}
+parseRes();
+$('res').onchange = () => { parseRes(); if (connected) { log('分辨率变更，请重连引擎'); } };
+
+async function refreshStatus() {
+  try {
+    const r = await fetch('/bsai_tryon/status');
+    const j = await r.json();
+    renderShelf(j.garments || []);
+    const e = j.engine || {};
+    const g = e.gpu;
+    $('sGpu').textContent = g ? `${g.name} (${e.gpu_count || 1}卡)` : '未识别';
+    $('sGpu').title = g ? `${g.name} · ${g.mem_mb} MB` : '';
+    $('sArch').textContent = g ? `${g.arch_name} · ${g.family}` : '–';
+    $('sEng').textContent = (e.engine_file || '自动') + (e.engine_source ? ` · ${e.engine_source}` : '');
+    $('sEng').title = e.engine_file || '';
+    $('sCudnn').textContent = e.cudnn_bin ? '已找到' : '缺失';
+    $('sCudnn').title = e.cudnn_bin || '';
+    if (e.error) log('引擎状态: ' + e.error);
+  } catch (e) { /* ignore */ }
+}
+
+function renderShelf(items) {
+  const shelf = $('shelf');
+  shelf.innerHTML = '';
+  for (const it of items) {
+    const d = document.createElement('div');
+    d.className = 'card' + (it.name === currentGarment ? ' active' : '');
+    d.innerHTML = `<img src="${it.url}?t=${it.mtime}" alt=""><span title="${it.name}">${it.name}</span>`;
+    d.onclick = () => { currentGarment = it.name; renderShelf(items); switchGarment(it.name); };
+    shelf.appendChild(d);
+  }
+}
+
+function switchGarment(name) {
+  if (!connected) { log('未连接引擎，先点连接'); return; }
+  ws.send(JSON.stringify({ type: 'garment', name }));
+  log('切换服装: ' + name);
+}
+
+async function uploadGarments(files) {
+  const fd = new FormData();
+  for (const f of files) fd.append('file', f, f.name);
+  const r = await fetch('/bsai_tryon/garment', { method: 'POST', body: fd });
+  const j = await r.json();
+  log('已上传 ' + (j.saved || []).join(', '));
+  renderShelf(j.garments || []);
+}
+$('garmentFile').onchange = (e) => { if (e.target.files.length) uploadGarments(e.target.files); };
+
+function connect() {
+  if (connected) return;
+  const [w, h] = [W, H];
+  const url = `ws://${location.host}/bsai_tryon/ws?w=${w}&h=${h}&garment=${encodeURIComponent(currentGarment)}`;
+  ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+  setBadge('连接中…', false);
+
+  ws.onopen = () => { connected = true; setBadge('引擎在线', true); log('已连接引擎 ' + w + '×' + h); startPump(); };
+  ws.onclose = () => { connected = false; setBadge('已断开', false); running = false; stopTimer(); log('连接关闭'); };
+  ws.onerror = () => { log('WebSocket 错误'); };
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'chunk') {
+        chunkMs = m.ms; engineFps = m.fps;
+        $('sChunk').textContent = m.ms.toFixed(1) + ' ms';
+        $('sFps').textContent = m.fps.toFixed(2) + ' fps';
+      } else if (m.type === 'error') {
+        log('引擎错误: ' + m.msg); setBadge('引擎错误', false);
+      } else if (m.type === 'garment_ok') {
+        log('服装已切换');
+      } else if (m.type === 'recorded') {
+        log('录制完成: output/' + m.file + ' (' + m.frames + ' 帧)');
+        recording = false; $('btnRec').textContent = '开始录制'; $('btnRec').className = '';
+      } else if (m.type === 'garment') {
+        log('当前服装: ' + m.name);
+      }
+    } else {
+      showFrame(ev.data);
+    }
+  };
+}
+
+async function showFrame(buf) {
+  recvCount++;
+  $('sFrames').textContent = recvCount;
+  dispCount++;
+  try {
+    const blob = new Blob([buf], { type: 'image/jpeg' });
+    const bmp = await createImageBitmap(blob);
+    ctx.drawImage(bmp, 0, 0, W, H);
+    bmp.close();
+  } catch (e) { /* skip */ }
+}
+
+function startPump() {
+  running = true;
+  const interval = 1000 / targetFps;
+  let next = performance.now();
+  const step = () => {
+    if (!running || !connected) return;
+    const now = performance.now();
+    if (now >= next) {
+      next += interval;
+      if (next < now) next = now + interval;
+      pushOneFrame();
+    }
+    sendTimer = requestAnimationFrame(step);
+  };
+  sendTimer = requestAnimationFrame(step);
+}
+
+function stopTimer() {
+  if (sendTimer) cancelAnimationFrame(sendTimer);
+  sendTimer = null;
+}
+
+function sourceReady() {
+  if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth) return true;
+  return false;
+}
+
+function pushOneFrame() {
+  if (!connected || !sourceReady() || sending) return;
+  sending = true;
+  const src = videoEl;
+  const sw = src.videoWidth, sh = src.videoHeight;
+  const ratio = Math.max(W / sw, H / sh);
+  const dw = sw * ratio, dh = sh * ratio;
+  const dx = (W - dw) / 2, dy = (H - dh) / 2;
+  wctx.drawImage(src, dx, dy, dw, dh);
+
+  work.toBlob(async (blob) => {
+    try {
+      if (blob && ws && ws.readyState === 1) {
+        const ab = await blob.arrayBuffer();
+        ws.send(ab);
+        sentCount++; sendCountWindow++;
+        $('sSend').textContent = sentFps.toFixed(1) + ' fps';
+      }
+    } finally { sending = false; }
+  }, 'image/jpeg', 0.75);
+}
+
+async function listCams() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const sel = $('camSelect');
+    sel.innerHTML = '';
+    devices.filter(d => d.kind === 'videoinput').forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || ('摄像头 ' + (i + 1));
+      sel.appendChild(o);
+    });
+  } catch (e) { log('枚举摄像头失败: ' + e.message); }
+}
+
+async function useCamera() {
+  try {
+    stopSource();
+    const id = $('camSelect').value;
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: id ? { deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    videoEl = document.createElement('video');
+    videoEl.srcObject = stream;
+    videoEl.muted = true;
+    videoEl.playsInline = true;
+    await videoEl.play();
+    log('摄像头已开启');
+  } catch (e) { log('摄像头失败: ' + e.message); }
+}
+
+function useVideoFile(file) {
+  stopSource();
+  videoEl = document.createElement('video');
+  videoEl.src = URL.createObjectURL(file);
+  videoEl.loop = true;
+  videoEl.muted = true;
+  videoEl.playsInline = true;
+  videoEl.play();
+  videoEl.style.display = 'none';
+  document.body.appendChild(videoEl);
+  log('视频已加载: ' + file.name);
+}
+
+function stopSource() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (videoEl) {
+    videoEl.pause();
+    if (videoEl.src.startsWith('blob:')) URL.revokeObjectURL(videoEl.src);
+    if (videoEl.parentNode) videoEl.parentNode.removeChild(videoEl);
+    videoEl = null;
+  }
+}
+
+$('btnCam').onclick = useCamera;
+$('btnStopCam').onclick = () => { stopSource(); log('输入源已停止'); };
+$('videoFile').onchange = (e) => { const f = e.target.files[0]; if (f) useVideoFile(f); };
+$('btnConnect').onclick = connect;
+$('btnDisconnect').onclick = () => { if (ws) ws.close(); };
+$('btnEngineStart').onclick = async () => {
+  log('请求启动引擎…');
+  setBadge('引擎启动中…', false);
+  const r = await fetch('/bsai_tryon/engine/start', { method: 'POST' });
+  const j = await r.json();
+  log('引擎: ' + j.msg);
+  setBadge(j.ok ? '引擎就绪' : '引擎异常', j.ok);
+};
+$('btnRec').onclick = () => {
+  if (!connected) { log('未连接引擎'); return; }
+  recording = !recording;
+  ws.send(JSON.stringify({ type: 'record', on: recording }));
+  $('btnRec').textContent = recording ? '停止录制' : '开始录制';
+  $('btnRec').className = recording ? 'danger' : '';
+};
+
+setInterval(() => {
+  const now = performance.now();
+  const dt = (now - lastTick) / 1000;
+  dispFps = dispCount / dt;
+  sendFps = sendCountWindow / dt;
+  $('sDisp').textContent = dispFps.toFixed(1) + ' fps';
+  $('sSend').textContent = sendFps.toFixed(1) + ' fps';
+  dispCount = 0; sendCountWindow = 0; lastTick = now;
+}, 1000);
+
+(async () => {
+  await refreshStatus();
+  await listCams();
+  navigator.mediaDevices.addEventListener?.('devicechange', listCams);
+  log('工作台就绪，先选输入源再点连接');
+})();
+</script>
+</body>
+</html>
