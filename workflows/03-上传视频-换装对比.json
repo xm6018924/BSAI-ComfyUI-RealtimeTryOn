@@ -1,0 +1,86 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        40,
+        -300
+      ],
+      "size": [
+        430,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "【场景】没有摄像头，或要用固定素材反复对比不同衣服。\n1. 运行工作流 → 打开工作台。\n2. 输入源里选一个视频文件（mp4/mov 均可），它会循环播放。\n3. 边播边在衣橱点不同服装 → 同一段走位、同一束光下比效果。\n4. 想留证据就点「开始录制」，产物在 ComfyUI/output/bsai_tryon_*.mp4。\n素材建议：人物全身入镜、单人大幅动作、背景干净。"
+      ],
+      "title": "使用说明",
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "BSAIRealtimeTryOn",
+      "pos": [
+        60,
+        30
+      ],
+      "size": [
+        420,
+        230
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "工作台地址",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "状态",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BSAIRealtimeTryOn"
+      },
+      "widgets_values": [
+        "是",
+        "本机引擎",
+        "127.0.0.1:8899",
+        "480x832 竖版",
+        "",
+        "",
+        ""
+      ],
+      "title": "上传视频 · 换装对比"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

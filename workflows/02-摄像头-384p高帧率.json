@@ -1,0 +1,86 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        40,
+        -300
+      ],
+      "size": [
+        430,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "【场景】要更跟手的实时感，牺牲一点分辨率。\n1. 运行工作流 → 打开工作台 → 摄像头。\n2. 分辨率档选 384×672（本工作流已预置），重连一次让引擎按新尺寸起。\n3. 引擎吞吐 ≈32.5fps、端到端延迟 ≈0.43s，摄像头端 30fps 基本跟得上。\n适合直播、口播、舞蹈示范这类「动作快于画质」的场景。"
+      ],
+      "title": "使用说明",
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "BSAIRealtimeTryOn",
+      "pos": [
+        60,
+        30
+      ],
+      "size": [
+        420,
+        230
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "工作台地址",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "状态",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BSAIRealtimeTryOn"
+      },
+      "widgets_values": [
+        "是",
+        "本机引擎",
+        "127.0.0.1:8899",
+        "384x672 竖版",
+        "",
+        "",
+        ""
+      ],
+      "title": "摄像头 · 384×672 高帧率"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -1,0 +1,86 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        40,
+        -300
+      ],
+      "size": [
+        430,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "【场景】先看这台机器能不能跑，别急着吃显存。\n1. 运行本工作流（启动引擎=否）→ 看节点输出的「状态」串：\n   会带出分辨率、显卡与算力、选中了哪个引擎文件、cuDNN 是否找到。\n2. 打开工作台看右栏「硬件」：显卡 / 算力 / 引擎 / cuDNN 四项。\n3. 确认没问题，再在工作台点「启动引擎（服务端）」，或改回 01 工作流。\n任何一项为空或报错，先跑 tools\\detect_gpu.ps1 体检。"
+      ],
+      "title": "使用说明",
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "BSAIRealtimeTryOn",
+      "pos": [
+        60,
+        30
+      ],
+      "size": [
+        420,
+        230
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "工作台地址",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "状态",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BSAIRealtimeTryOn"
+      },
+      "widgets_values": [
+        "否",
+        "本机引擎",
+        "127.0.0.1:8899",
+        "480x832 竖版",
+        "",
+        "",
+        ""
+      ],
+      "title": "只自检 · 不启动引擎"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

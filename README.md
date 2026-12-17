@@ -152,6 +152,31 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 720p 档**没有**：WearAct 官方只开源了 480p 权重，论文里 720p 30fps 是 5 卡成绩。官方 PyTorch 单卡峰值 28.4GB，24G 卡直接 OOM，这也是本项目改用 FP8 原生引擎的原因。
 
+## 示例工作流
+
+`workflows/` 下每个功能一张图，结构都一样：一张 **Note 写清按哪几步操作** + 一个配置节点。拖进 ComfyUI 画布即可用，也可以复制到 `ComfyUI/user/default/workflows/` 让它出现在工作流列表里。
+
+| 文件 | 演示的功能 |
+|---|---|
+| `01-摄像头-480p主档.json` | 摄像头输入 + 480×832 主档，引擎自动拉起 |
+| `02-摄像头-384p高帧率.json` | 同一路摄像头切 384×672，延迟从 0.69s 降到 0.43s |
+| `03-上传视频-换装对比.json` | 无摄像头时用视频文件循环播放，边播边换装对比 |
+| `04-衣橱批量-录制出片.json` | 一次上传多件衣服、逐件切换、录成 mp4 |
+| `05-远程引擎-笔记本连台机.json` | `局域网远程引擎` 模式，笔记本连台机 4090 的引擎 |
+| `06-只自检-不启动引擎.json` | 只看显卡/算力/引擎/cuDNN 与工作台地址，不吃显存 |
+| `07-老卡补引擎-sm75.json` | 卡不在七架构里（如 20 系 sm_75）时指定专用 exe |
+
+配置节点本身不参与出图，只把参数写进引擎、返回「工作台地址」和「状态」两串文字；真正的画面上工作台看。
+
+工作流里「模型目录」留空 = 用本机 `engine_config.json` 的 `models_dir`，所以同一份 json 在 4090（`D:\WearAct\models`）和笔记本（`G:\models`）上都能直接跑。
+
+```powershell
+# 校验所有示例：结构、控件数量、并真跑一遍节点配置逻辑（强制不启动引擎）
+python tools\check_workflows.py
+# 重新生成示例（改完文案后跑）
+python tools\make_workflows.py
+```
+
 ## 其它 N 卡要补引擎时
 
 ```powershell
@@ -339,6 +364,29 @@ Acceptance bar used by this project: ≥18 fps at 480×832 or ≥28 fps at 384×
 480×832 is at 19.6 fps vs the native 22 fps — about 11% short. The only remaining lever we identified is **overlapping VAE encode(k+1) with DiT(k) on separate CUDA streams** (enc is 40% of a chunk). `--cuda-graph` gave no benefit here (480p degraded to 794 ms chunks and 1113 ms e2e) and was dropped.
 
 There is **no 720p mode**: only the 480p weights are open-sourced; the paper's 35 FPS @720p is a 5-GPU result. The official PyTorch path peaks at 28.4 GB and OOMs on 24 GB cards — hence the FP8 native engine.
+
+## Example workflows
+
+`workflows/` holds one graph per feature. Each is a **Note with the exact steps** plus the config node — drag it onto the canvas, or copy it into `ComfyUI/user/default/workflows/` so it shows up in the workflow list.
+
+| File | Feature it demonstrates |
+|---|---|
+| `01-摄像头-480p主档.json` | Webcam input at 480×832, engine auto-started |
+| `02-摄像头-384p高帧率.json` | Same webcam at 384×672, latency 0.69 s → 0.43 s |
+| `03-上传视频-换装对比.json` | No webcam: loop a video file and switch garments against identical motion |
+| `04-衣橱批量-录制出片.json` | Upload several garments, cycle them, record to mp4 |
+| `05-远程引擎-笔记本连台机.json` | `remote` mode: laptop drives a desktop 4090 engine over LAN |
+| `06-只自检-不启动引擎.json` | Inspect GPU / arch / engine / cuDNN and the studio URL without allocating VRAM |
+| `07-老卡补引擎-sm75.json` | Point at a purpose-built exe for an arch outside the seven (e.g. Turing sm_75) |
+
+The config node never renders anything — it writes the settings into the engine and returns two strings: the studio URL and a status line. Images appear in the studio page.
+
+Leaving `模型目录` empty makes the workflow use the local `engine_config.json` `models_dir`, so one json runs unchanged on a 4090 (`D:\WearAct\models`) and a laptop (`G:\models`).
+
+```powershell
+python tools\check_workflows.py    # structure, widget count, and a real run() of the config node (engine forced off)
+python tools\make_workflows.py     # regenerate the examples after editing the copy
+```
 
 ## Adding support for another GPU
 

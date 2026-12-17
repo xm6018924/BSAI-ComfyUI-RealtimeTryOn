@@ -1,0 +1,86 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        40,
+        -300
+      ],
+      "size": [
+        430,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "【场景】用摄像头实时换装，画质优先档。\n1. 运行本工作流 → 引擎自动拉起（首跑冷加载权重约 6 分钟，之后热启动几秒）。\n2. 点节点输出的「工作台地址」或在顶栏点 🪄 实时试穿。\n3. 工作台 → 输入源点「摄像头」，用下拉切换相机。\n4. 右侧衣橱点一件衣服 → 画面即换装。\n5. 看「实时指标」：引擎吞吐 ≈19.6fps、块耗时 ≈410ms 属正常。\n延迟约 0.69s，动作稍快会看到轻微追赶，这是 480p 主档的取舍。"
+      ],
+      "title": "使用说明",
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "BSAIRealtimeTryOn",
+      "pos": [
+        60,
+        30
+      ],
+      "size": [
+        420,
+        230
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "工作台地址",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "状态",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BSAIRealtimeTryOn"
+      },
+      "widgets_values": [
+        "是",
+        "本机引擎",
+        "127.0.0.1:8899",
+        "480x832 竖版",
+        "",
+        "",
+        ""
+      ],
+      "title": "摄像头 · 480×832 主档"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

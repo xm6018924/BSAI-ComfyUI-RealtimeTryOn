@@ -1,0 +1,86 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        40,
+        -300
+      ],
+      "size": [
+        430,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "【场景】笔记本 5090 本地只有 9–12fps，接台机 4090 的引擎用。\n前置（在台机上做一次）：\n1. 台机 engine_config.json 里 bind 改 0.0.0.0，或工作台点「启动引擎（服务端）」。\n2. 管理员 PowerShell 放行端口：\n   New-NetFirewallRule -DisplayName \"BSAI TryOn 8899\" -Direction Inbound -Protocol TCP -LocalPort 8899 -Action Allow\n3. 本工作流把引擎模式设为「局域网远程引擎」，地址填台机 IP:8899。\n4. 「启动引擎」设为「否」——本机不拉引擎，只连远端。\n远端引擎要占约 11.7GB 显存，台机在跑渲染时别开。"
+      ],
+      "title": "使用说明",
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "BSAIRealtimeTryOn",
+      "pos": [
+        60,
+        30
+      ],
+      "size": [
+        420,
+        230
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "工作台地址",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "状态",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BSAIRealtimeTryOn"
+      },
+      "widgets_values": [
+        "否",
+        "局域网远程引擎",
+        "192.168.1.14:8899",
+        "384x672 竖版",
+        "",
+        "",
+        ""
+      ],
+      "title": "远程引擎 · 笔记本连 4090"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

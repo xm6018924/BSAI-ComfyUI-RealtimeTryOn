@@ -1,0 +1,86 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        40,
+        -300
+      ],
+      "size": [
+        430,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "【场景】一次准备多套衣服，连续换装并录成片。\n1. 运行工作流 → 打开工作台。\n2. 衣橱区用文件选择框一次选多张服装图（png/jpg/webp 都行），自动进衣橱。\n3. 点「开始录制」→ 逐件点衣服换装 → 再点一次结束。\n4. 产物落在 ComfyUI/output/bsai_tryon_<时间戳>.mp4，按 22fps 封装。\n录制走服务端 ffmpeg，不占浏览器资源；长时间录制注意磁盘。"
+      ],
+      "title": "使用说明",
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "BSAIRealtimeTryOn",
+      "pos": [
+        60,
+        30
+      ],
+      "size": [
+        420,
+        230
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "工作台地址",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "状态",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BSAIRealtimeTryOn"
+      },
+      "widgets_values": [
+        "是",
+        "本机引擎",
+        "127.0.0.1:8899",
+        "480x832 竖版",
+        "",
+        "",
+        ""
+      ],
+      "title": "衣橱批量 · 录制出片"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

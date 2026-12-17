@@ -26,7 +26,8 @@ class BSAIRealtimeTryOn:
                 "分辨率档": (["480x832 竖版", "384x672 竖版"], {"default": "480x832 竖版"}),
                 "引擎exe": ("STRING", {"default": "",
                                     "tooltip": "留空=按本机显卡算力自动挑（专用 smXX > 通用多架构）"}),
-                "模型目录": ("STRING", {"default": manager.cfg["models_dir"]}),
+                "模型目录": ("STRING", {"default": "",
+                                    "tooltip": "留空=用 engine_config.json 里的 models_dir，换机器不用改工作流"}),
             },
             "optional": {
                 "试穿提示词嵌入": ("STRING", {"default": "", "multiline": False,
@@ -35,8 +36,10 @@ class BSAIRealtimeTryOn:
         }
 
     def run(self, 启动引擎, 引擎模式, 引擎地址, 分辨率档, 引擎exe, 模型目录, 试穿提示词嵌入=""):
-        manager.cfg["engine_exe"] = 引擎exe
-        manager.cfg["models_dir"] = 模型目录
+        if 引擎exe.strip():
+            manager.cfg["engine_exe"] = 引擎exe.strip()
+        if 模型目录.strip():          # 留空=沿用 engine_config.json，工作流可在不同机器间直接搬
+            manager.cfg["models_dir"] = 模型目录.strip()
         manager.cfg["mode"] = "local" if 引擎模式 == "本机引擎" else "remote"
         host, _, port = 引擎地址.partition(":")
         manager.cfg["host"] = host or "127.0.0.1"
