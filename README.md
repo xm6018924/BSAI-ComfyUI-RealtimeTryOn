@@ -160,7 +160,7 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 **为什么每张图都挂一个 `PreviewAny`**：这个插件的产出不是图片，而是一条实时视频流——真正的画面在 `/bsai_tryon` 工作台里。配置节点只写参数并返回「工作台地址」和「状态」两串文字，所以必须挂一个输出节点（这里用内置的 `PreviewAny` 接「状态」），否则 ComfyUI 会直接拒收：`invalid prompt: prompt_no_outputs`。挂上之后就能正常点「运行」，跑完在 PreviewAny 里看到那串状态（例如 `就绪 | 480x832 | RTX 4090 sm_89 | 引擎 wearact_daemon.exe (通用 multi-arch)`），调度器也不会被常驻视频流卡住。
 
-### 公共参数（配置节点上的 7 个控件）
+### 公共参数（配置节点上的 8 个控件）
 
 | 控件 | 说明 |
 |---|---|
@@ -171,6 +171,7 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 | 引擎exe | 留空=按显卡算力自动挑（专用 smXX > 通用七架构）；也可填专用 exe 的绝对路径 |
 | 模型目录 | 留空=用本机 `engine_config.json` 的 `models_dir`，所以同一份 json 换机器不用改 |
 | 试穿提示词嵌入 | 留空=用 `模型目录/cond.safetensors`；也可填自己的嵌入文件 |
+| 自动打开工作台 | `是`（默认）运行完自动在默认浏览器打开 `http://<host>:<port>/bsai_tryon`；`否` 只返回地址不弹窗，适合无人值守/远程机器 |
 
 ### 01 摄像头 · 480×832 主档 — `01-摄像头-480p主档.json`
 
@@ -425,7 +426,7 @@ The one exception is `08`: a hand-off template (config node + Load Video + the H
 
 **Why every graph carries a `PreviewAny`:** this plugin does not produce images, it produces a live video stream — the picture lives in the `/bsai_tryon` studio page. The config node only writes settings and returns two strings (studio URL, status), so the graph needs a real output node (the built-in `PreviewAny` wired to 状态) or ComfyUI refuses to queue it with `invalid prompt: prompt_no_outputs`. With it, 运行 works and the status string shows up in PreviewAny (e.g. `就绪 | 480x832 | RTX 4090 sm_89 | 引擎 wearact_daemon.exe (通用 multi-arch)`), while the scheduler is never blocked by a long-lived stream.
 
-### The seven widgets
+### The eight widgets
 
 | Widget | Meaning |
 |---|---|
@@ -436,6 +437,7 @@ The one exception is `08`: a hand-off template (config node + Load Video + the H
 | Engine exe | empty = auto-select by compute capability (dedicated smXX > universal 7-arch); or an absolute path |
 | Models dir | empty = use `models_dir` from this machine's `engine_config.json`, so one json runs on any box |
 | Prompt embedding | empty = `models_dir/cond.safetensors`; or point at your own `.safetensors` |
+| Auto-open studio | `是` (default) opens `http://<host>:<port>/bsai_tryon` in the default browser right after the node runs; `否` only returns the URL, for headless or remote boxes |
 
 ### 01 Webcam, 480×832 primary — `01-摄像头-480p主档.json`
 

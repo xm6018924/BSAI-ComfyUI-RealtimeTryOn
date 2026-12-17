@@ -1,4 +1,5 @@
 import os
+import webbrowser
 
 from .engine import manager
 
@@ -32,10 +33,13 @@ class BSAIRealtimeTryOn:
             "optional": {
                 "试穿提示词嵌入": ("STRING", {"default": "", "multiline": False,
                                         "tooltip": "留空则用 模型目录/cond.safetensors"}),
+                "自动打开工作台": (["是", "否"], {"default": "是",
+                                          "tooltip": "运行完自动在默认浏览器打开工作台地址"}),
             },
         }
 
-    def run(self, 启动引擎, 引擎模式, 引擎地址, 分辨率档, 引擎exe, 模型目录, 试穿提示词嵌入=""):
+    def run(self, 启动引擎, 引擎模式, 引擎地址, 分辨率档, 引擎exe, 模型目录,
+            试穿提示词嵌入="", 自动打开工作台="是"):
         if 引擎exe.strip():
             manager.cfg["engine_exe"] = 引擎exe.strip()
         if 模型目录.strip():          # 留空=沿用 engine_config.json，工作流可在不同机器间直接搬
@@ -68,5 +72,14 @@ class BSAIRealtimeTryOn:
         gpu = manager.gpu()
         gpu_tag = f"{gpu['name']} {gpu['arch_name']}" if gpu else "GPU未识别"
         eng = manager.status()
-        return (f"{base}/bsai_tryon",
+        url = f"{base}/bsai_tryon"
+        if 自动打开工作台 == "是":
+            opened = False
+            try:
+                opened = webbrowser.open(url, new=2)
+            except Exception:      # 无默认浏览器/远程会话里不阻断节点
+                opened = False
+            if not opened:
+                print(f"[BSAI 实时试穿] 自动打开工作台失败，请手动访问 {url}")
+        return (url,
                 f"{status} | {w}x{h} | {gpu_tag} | 引擎 {eng['engine_file'] or '-'} ({eng['engine_source']})")

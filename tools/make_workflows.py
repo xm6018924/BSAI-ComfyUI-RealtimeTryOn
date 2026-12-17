@@ -9,8 +9,11 @@ NODE = "BSAIRealtimeTryOn"
 
 
 def wf(name, title, note, widgets):
-    if len(widgets) == 6:          # 第 7 个是可选「试穿提示词嵌入」，留空
-        widgets = widgets + [""]
+    # 控件顺序：启动引擎/引擎模式/引擎地址/分辨率档/引擎exe/模型目录/试穿提示词嵌入/自动打开工作台
+    if len(widgets) == 6:
+        widgets = widgets + ["", "是"]
+    elif len(widgets) == 7:
+        widgets = widgets + ["是"]
     L = 1                          # 状态 -> PreviewAny
     doc = {
         "last_node_id": 3,
@@ -142,7 +145,7 @@ def wf_handoff(name, title):
                  {"name": "状态", "type": "STRING", "links": [L_st], "slot_index": 1},
              ],
              "properties": {"Node name for S&R": NODE},
-             "widgets_values": ["否", "本机引擎", "127.0.0.1:8899", "480x832 竖版", "", "", ""],
+             "widgets_values": ["否", "本机引擎", "127.0.0.1:8899", "480x832 竖版", "", "", "", "是"],
              "title": title},
             {"id": 3, "type": "VHS_LoadVideo", "pos": [60, 300], "size": [330, 320], "flags": {},
              "order": 2, "mode": 0,

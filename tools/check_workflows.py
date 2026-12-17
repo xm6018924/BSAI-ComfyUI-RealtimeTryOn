@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""校验 workflows/ 下每个示例：JSON 结构、控件数量、并真实跑一遍节点逻辑（不启动引擎）。
+r"""校验 workflows/ 下每个示例：JSON 结构、控件数量、并真实跑一遍节点逻辑（不启动引擎）。
 
 用法：python tools\check_workflows.py
 """
