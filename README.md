@@ -156,6 +156,8 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 `workflows/` 下每个功能一张图，结构统一：一张 **Note 写操作步骤** + 一个配置节点。拖进 ComfyUI 画布就能用；想让它出现在左侧工作流列表，把 json 复制到 `ComfyUI/user/default/workflows/`。
 
+唯一例外是 `08`：它是「录制产物 → H3 参考视频」的衔接模板，图上真有三个节点和两条连线（配置节点 + Load Video + H3 参考视频入口），其余 7 张都是 Note + 配置节点的空跑图。
+
 **为什么是一张"空跑"的图**：这个插件的产出不是图片，而是一条实时视频流。配置节点故意不进执行图，只负责把参数写进引擎、返回「工作台地址」和「状态」两串文字，真正的画面在 `/bsai_tryon` 工作台里看。这样 ComfyUI 的调度器不会被一条常驻视频流卡住，你还能同时跑别的出图任务。
 
 ### 公共参数（配置节点上的 7 个控件）
@@ -203,23 +205,29 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 ### 06 只自检 · 不启动引擎 — `06-只自检-不启动引擎.json`
 
 - **实现的功能**：先确认这台机器能不能跑，不看画面、不吃显存。
-- **怎么用**：运行（`启动引擎=否`）→ 看「状态」串里的分辨率、显卡与算力、选中的引擎文件、来源；再打开工作台看右栏「硬件」四项：显卡 / 算力 / 引擎 / cuDNN。
+- **怎么用**：运行（`启动引擎=否`）→ 看「状态」串里的分辨率、显卡与算力、选中的引擎文件与来源（cuDNN 不在这条串里）；再打开工作台看右栏「硬件」四项：显卡 / 算力 / 引擎 / cuDNN。
 - **走的实现**：只读 `GET /bsai_tryon/status`；`nvidia-smi --query-gpu=compute_cap` 识别算力，`resolve_engine()` 按「config 指定 > 专用 smXX > 通用多架构 > 明确报错」四级挑 exe，`find_cudnn()` 多路径找 cuDNN 9。确认没问题再在工作台点「启动引擎（服务端）」（`POST /bsai_tryon/engine/start`）。
 
 ### 07 老卡补引擎 · 如 20 系 sm_75 — `07-老卡补引擎-sm75.json`
 
 - **实现的功能**：卡不在通用 exe 的七套架构（80/86/87/89/90/100/120）里时，用专用 exe 顶上；没专用 exe 时插件会明确报「未编入」而不是黑屏。
-- **怎么用**：先 `tools\build_engine.ps1 -Arch 75` 编出 `wearact_daemon_sm75.exe` 放进 `engine\`，再在本工作流「引擎exe」里填它的绝对路径。
+- **怎么用**：先 `tools\build_engine.ps1 -Arch 75` 编出 `wearact_daemon_sm75.exe` 放进 `engine\`，再在本工作流「引擎exe」里填它的绝对路径；不填（默认）就走自动挑，通用包遇到 sm_75 会明确报「未编入」。
 - **走的实现**：`resolve_engine()` 的优先级顺序，加上 `engine/engines.json` 里通用包声明的架构清单校验；通用包保留 PTX，更晚的架构还能 JIT 兜底。
 
+### 08 录制 · 接 H3 二采精修 — `08-录制接H3二采.json`
+
+- **实现的功能**：把工作台录出来的 `output/bsai_tryon_<时间戳>.mp4` 变成 H3 能吃的参考视频（帧 + 音轨），直接进官方 `<Video 1>` 槽位，接着走主节点的二采精修。
+- **怎么用**：录制产物拖进 `Load Video` 节点的上传框（会拷进 `ComfyUI/input/`）→ 图上已把 `IMAGE` 接到 `ref_video_0`、`AUDIO` 接到 `ref_video_audio_0`，`force_rate` 预置 22 与录制帧率一致 → 把 `clip` / `vae` / `audio_vae` / `prompt_source` / `asset_library` 从你现有 H3 工作流接过来 → `clip1_positive` + `clip1_latent` 接主节点。
+- **走的实现**：`VHS_LoadVideo` 解码出 `IMAGE/AUDIO`，送 `A_MiniMaxH3StoryboardRefVideo`（H3 参考视频打包节点，`MAX_REF_VIDEOS=3`）；二采精修开关在主节点的 `second_pass_pipeline`，不在本图。缺 H3 插件时这张图仍能打开，只是参考视频节点显示为缺失。
+
 ```powershell
-# 校验所有示例：结构、控件数量、并真跑一遍节点配置逻辑（强制不启动引擎）
+# 校验所有示例：结构、控件数量、连线自洽性，并真跑一遍节点配置逻辑（强制不启动引擎）
 python tools\check_workflows.py
 # 重新生成示例（改完文案后跑）
 python tools\make_workflows.py
 ```
 
-`check_workflows.py` 的期望输出是 7 行 `OK … | 未启动 | <分辨率> | <显卡> <算力> | 引擎 - ()`，最后一行 `ALL OK`。它把「启动引擎」强制改成「否」，所以不会偷偷占显存。
+`check_workflows.py` 的期望输出是 8 行 `OK … | 未启动 | <分辨率> | <显卡> <算力> | 引擎 - ()`，最后一行 `ALL OK`；`08` 后面会多一段「待接线: …」，列出它故意留给用户接的 H3 输入。它把「启动引擎」强制改成「否」，所以不会偷偷占显存；连线检查覆盖 `links` 表、`outputs[].links`、`inputs[].link` 三处是否对得上。
 
 ## 其它 N 卡要补引擎时
 
@@ -413,6 +421,8 @@ There is **no 720p mode**: only the 480p weights are open-sourced; the paper's 3
 
 `workflows/` holds one graph per feature. Each is a **Note with the exact steps** plus the config node — drag it onto the canvas, or copy the json into `ComfyUI/user/default/workflows/` so it shows up in the workflow list.
 
+The one exception is `08`: a hand-off template (config node + Load Video + the H3 reference-video entry, with two real links). The other seven are Note-plus-config-node graphs.
+
 **Why an "empty" graph:** this plugin does not produce images, it produces a live video stream. The config node deliberately stays out of the execution graph: it writes the settings into the engine and returns two strings (studio URL, status), while the picture lives in the `/bsai_tryon` studio page. That way the ComfyUI scheduler is never blocked by a long-lived stream and you can keep queuing render jobs.
 
 ### The seven widgets
@@ -460,21 +470,27 @@ There is **no 720p mode**: only the 480p weights are open-sourced; the paper's 3
 ### 06 Self-check only, no engine — `06-只自检-不启动引擎.json`
 
 - **What it does:** confirm the machine can run it at all, without touching VRAM or opening a stream.
-- **How to use it:** run with `启动引擎=否` → read the status string (resolution, GPU and compute capability, which engine file, cuDNN state) → open the studio and check the four hardware rows.
+- **How to use it:** run with `启动引擎=否` → read the status string (resolution, GPU and compute capability, which engine file and where it came from — cuDNN is not in that string) → open the studio and check the four hardware rows: GPU / arch / engine / cuDNN.
 - **How it is wired:** `GET /bsai_tryon/status` only; compute capability comes from `nvidia-smi --query-gpu=compute_cap`, `resolve_engine()` picks the exe in four steps (config override > dedicated smXX > universal multi-arch > explicit error), `find_cudnn()` scans several candidates for cuDNN 9. Start the engine later with `POST /bsai_tryon/engine/start`.
 
 ### 07 Legacy GPU, e.g. Turing sm_75 — `07-老卡补引擎-sm75.json`
 
 - **What it does:** a card outside the universal seven (80/86/87/89/90/100/120) needs its own exe; the plugin then uses it instead of failing, and without it you get a clear "not compiled in" error rather than a black screen.
-- **How to use it:** run `tools\build_engine.ps1 -Arch 75`, drop `wearact_daemon_sm75.exe` into `engine\`, then put its absolute path into the `引擎exe` widget of this workflow.
+- **How to use it:** run `tools\build_engine.ps1 -Arch 75`, drop `wearact_daemon_sm75.exe` into `engine\`, then put its absolute path into the `引擎exe` widget of this workflow. The example ships with that widget empty on purpose: empty means auto-pick, and the universal binary reports a clear "not compiled in" error for sm_75.
 - **How it is wired:** the `resolve_engine()` priority list plus the arch manifest in `engine/engines.json`; the universal binary keeps PTX so newer arches can still JIT.
 
+### 08 Recording → H3 second-pass refine — `08-录制接H3二采.json`
+
+- **What it does:** turns a studio recording (`output/bsai_tryon_<timestamp>.mp4`) into what H3 consumes as a reference video — frames plus audio track — wired into the official `<Video 1>` slot, so the main node's second pass can refine it.
+- **How to use it:** drop the mp4 into the Load Video upload widget (it is copied into `ComfyUI/input/`) → `IMAGE` is already linked to `ref_video_0` and `AUDIO` to `ref_video_audio_0`, with `force_rate` preset to 22 to match the recorder → bring `clip` / `vae` / `audio_vae` / `prompt_source` / `asset_library` over from your existing H3 graph → feed `clip1_positive` + `clip1_latent` into the main node.
+- **How it is wired:** `VHS_LoadVideo` decodes `IMAGE/AUDIO`, handed to `A_MiniMaxH3StoryboardRefVideo` (the H3 reference packer, `MAX_REF_VIDEOS=3`); the second-pass switch lives on the main node's `second_pass_pipeline`, not in this graph. Without the H3 plugin the graph still opens, with the reference node shown as missing.
+
 ```powershell
-python tools\check_workflows.py    # structure, widget count, and a real run() of the config node (engine forced off)
+python tools\check_workflows.py    # structure, widget count, link integrity, and a real run() of the config node (engine forced off)
 python tools\make_workflows.py     # regenerate the examples after editing the copy
 ```
 
-Expected output is seven `OK … | 未启动 | <res> | <gpu> <arch> | 引擎 - ()` lines and a final `ALL OK`. The checker forces the start-engine widget to `否`, so it never quietly allocates VRAM.
+Expected output is eight `OK … | 未启动 | <res> | <gpu> <arch> | 引擎 - ()` lines and a final `ALL OK`; `08` adds a `待接线: …` tail listing the H3 inputs it deliberately leaves for you. The checker forces the start-engine widget to `否`, so it never quietly allocates VRAM, and its link check cross-validates the `links` table against `outputs[].links` and `inputs[].link`.
 
 ## Adding support for another GPU
 

@@ -20,7 +20,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "【场景】卡不在通用 exe 的七套架构里（如 Turing 20 系 sm_75）。\n七架构覆盖 80/86/87/89/90/100/120，75 需要单独编：\n1. powershell -ExecutionPolicy Bypass -File tools\\build_engine.ps1 -Arch 75\n2. 产物 wearact_daemon_sm75.exe 放进插件 engine\\ 目录。\n3. 本工作流「引擎exe」里填该文件的绝对路径（留空则回落到通用 exe，\n   通用 exe 遇到 sm_75 会明确报「未编入」而不是黑屏）。\n需要 VS2022 + CUDA 13.x + LocAvatar 源码；插件其它部分不用改。"
+        "【场景】卡不在通用 exe 的七套架构里（如 Turing 20 系 sm_75）。\n七架构覆盖 80/86/87/89/90/100/120，75 需要单独编：\n1. powershell -ExecutionPolicy Bypass -File tools\\build_engine.ps1 -Arch 75\n2. 产物 wearact_daemon_sm75.exe 放进插件 engine\\ 目录。\n3. 把那个文件的绝对路径填进本工作流的「引擎exe」。\n   本示例默认留空：留空=按算力自动挑，通用 exe 遇到 sm_75 会明确报\n   「未编入」而不是黑屏；填了但文件不存在时同样回落到自动挑，不会静默跑错二进制。\n需要 VS2022 + CUDA 13.x + LocAvatar 源码；插件其它部分不用改。"
       ],
       "title": "使用说明",
       "color": "#432",
@@ -63,7 +63,7 @@
         "本机引擎",
         "127.0.0.1:8899",
         "480x832 竖版",
-        "D:\\WearAct\\plugin\\BSAI-ComfyUI-RealtimeTryOn\\engine\\wearact_daemon_sm75.exe",
+        "",
         "",
         ""
       ],

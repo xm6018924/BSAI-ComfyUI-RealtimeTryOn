@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.4 — 2026-12-17
+
+**示例工作流：补第 8 张，修两处空壳**
+- 新增 `08-录制接H3二采.json`：录制产物 → `VHS_LoadVideo`（`force_rate=22`，与录制帧率一致）→ `A_MiniMaxH3StoryboardRefVideo`，`IMAGE` 已连 `ref_video_0`、`AUDIO` 已连 `ref_video_audio_0`；`clip / vae / audio_vae / prompt_source / asset_library` 留给用户从现有 H3 图接入，二采精修开关在主节点 `second_pass_pipeline`
+- `07`：`引擎exe` 不再预填开发机绝对路径 `D:\WearAct\...\wearact_daemon_sm75.exe`（该文件不存在，在别人机器上只会静默回落到通用 exe），改为默认留空，Note 写清「留空=自动挑、填了但不存在同样回落」
+- `06`：Note 与 README 不再声称状态串里带 cuDNN —— 实际状态串只有 `状态 / 分辨率 / 显卡算力 / 引擎文件(来源)`，cuDNN 只在工作台右栏显示
+
+**校验**
+- `tools/check_workflows.py`：新增连线自洽性检查（`links` 表 / `outputs[].links` / `inputs[].link` 三处互校），新增「待接线」提示（列出故意留给用户接的 CLIP/VAE/ASSET_LIBRARY），并强制 `07` 的 `引擎exe` 必须为空
+- 8 张示例逐节点对真实 `/object_info` 复核（8183，RTX 4090 sm_89）：控件数量、输出槽位、输入槽位全部一致；`BSAIRealtimeTryOn` 在 8183 的 `/prompt` 校验通过（`node_errors` 为空）
+- README 中英双语补 `08` 一节，更新 `06`/`07` 说明、`08` 是唯一多节点图的说明、以及校验器的预期输出（8 行 OK）
+
 ## v1.0.3 — 2026-12-17
 
 **示例工作流（7 张，一个功能一张）**
