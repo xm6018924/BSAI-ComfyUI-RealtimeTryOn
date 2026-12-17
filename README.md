@@ -112,7 +112,9 @@ powershell -ExecutionPolicy Bypass -File launch_engine.ps1
 回包:  'F' + 4B len + RGB24 × n  # 首块 5 帧，之后每块 8 帧
 ```
 
-**实时语义是"落后就丢帧"**：客户端只在 `pending < need` 时推帧，其余帧直接丢弃，绝不排队追赶；尾块不足时用最后一帧补齐。这条规则是实测踩出来的——早期"先发后收"的写法会把 socket 缓冲塞满，延迟一路爬到 20 秒以上，最后引擎报 `send failed`。改成丢帧后同一套硬件端到端稳定在 220–330ms。
+**实时语义是"落后就丢帧"**：客户端只在 `pending < need*2` 时推帧，其余帧直接丢弃，绝不排队追赶；尾块不足时用最后一帧补齐。这条规则是实测踩出来的——早期"先发后收"的写法会把 socket 缓冲塞满，延迟一路爬到 20 秒以上，最后引擎报 `send failed`。
+
+**收帧必须和计算重叠（关键）**：daemon 早期是严格串行——收满 8 帧→计算→发送，计算期间不读 socket，客户端又被门控卡住，于是单块时间 = 发送节拍(8×45ms) + 计算(405ms)，480p 只有 8fps 量级。现在 daemon 内置**读线程 + 有界队列**（`kQueueCap=32`，超了丢最旧）、`accept` 后把 `SO_SNDBUF/SO_RCVBUF` 拉到 16MB，客户端改用 `select` 非阻塞收包、计算期间继续送帧，同一套硬件 480p compute 从 ~8fps 提到 **19.6fps**、e2e 中位 688ms。
 
 ## 命令行参数
 
@@ -128,10 +130,16 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 | 档位 | 定位 | 实测 |
 |---|---|---|
-| 480×832 竖版 | 主档，质量优先 | 5090 笔记本 24G：**9.25 fps**（功耗墙 + 半 SM，笔记本无解）<br>4090 同卡参照 ≈24.5 fps，本机待测 |
-| 384×672 竖版 | 高帧率档 | 5090 笔记本：**12.20 fps**<br>4090 同卡参照 ≈40.2 fps |
+| 480×832 竖版 | 主档，质量优先 | **RTX 4090 台机：compute 19.6 fps / 有效 16.4 fps，e2e 中位 688ms（p90 847ms）**<br>单块 406–415ms = enc 161 + dit 201 + dec 46 ms |
+| 384×672 竖版 | 高帧率档 | **RTX 4090 台机：compute 32.5 fps / 有效 18.9 fps，e2e 中位 434ms（p90 585ms）**<br>单块 245–248ms = enc 101 + dit 120 + dec 27 ms |
+| 5090 笔记本 24G | 预览 / 远程客户端 | 480×832 9.25 fps、384×672 12.20 fps（150W 功耗墙 + 半 SM，本地跑不到实时，建议 remote 连台机） |
 
-达标线（本项目自定）：480×832 ≥18fps 或 384×672 ≥28fps，且端到端 <0.8s。桌面 40/50 系预期过线，笔记本 5090 受 150W 功耗墙限制过不了，适合做预览或走远程连台机。
+- **compute fps** = 引擎单块计算速度；**有效 fps** = 端到端实际交付帧率（含丢帧后的节拍）；**e2e** = 一帧从送进 socket 到返回的延迟。
+- 实测机型：RTX 4090 24G（sm_89），七架构通用 exe，冷启动加载权重约 6.5 分钟、热启动 6 秒。
+
+达标线（本项目自定）：480×832 ≥18fps 或 384×672 ≥28fps，且端到端 <0.8s。4090 两档均过线；笔记本 5090 受 150W 功耗墙限制过不了，适合做预览或走远程连台机。
+
+480×832 当前 19.6fps 距原生 22fps 还差约 11%，唯一已定位的提速点是**把 VAE encode(k+1) 与 DiT(k) 放不同 CUDA stream 重叠**（enc 占单块 40%）。`--cuda-graph` 实测无收益（480p 反而出现 794ms 块、e2e 中位涨到 1113ms），已弃用。
 
 720p 档**没有**：WearAct 官方只开源了 480p 权重，论文里 720p 30fps 是 5 卡成绩。官方 PyTorch 单卡峰值 28.4GB，24G 卡直接 OOM，这也是本项目改用 FP8 原生引擎的原因。
 
@@ -285,7 +293,9 @@ quit:      'Q'
 reply:     'F' + uint32 len + RGB24 × n  # 5 frames in the first chunk, 8 per chunk after
 ```
 
-**Live semantics = drop, never catch up.** The client pushes a frame only while `pending < need` and discards anything newer; the tail chunk is padded with the last frame. This was learned the hard way: a send-first loop filled the socket buffer, latency climbed past 20 s and the daemon eventually errored with `send failed`. After switching to frame dropping, end-to-end latency on the same hardware settled at 220–330 ms.
+**Live semantics = drop, never catch up.** The client pushes a frame only while `pending < need*2` and discards anything newer; the tail chunk is padded with the last frame. This was learned the hard way: a send-first loop filled the socket buffer, latency climbed past 20 s and the daemon eventually errored with `send failed`.
+
+**Receive must overlap compute (critical).** The daemon used to be strictly serial: collect 8 frames → compute → send, not reading the socket while computing, while the client was gated at 8 frames — so each chunk cost `send pacing (8×45 ms) + compute (405 ms)` and 480p ran at ~8 fps. The daemon now has a **reader thread with a bounded queue** (`kQueueCap=32`, oldest dropped when full) plus 16 MB `SO_SNDBUF/SO_RCVBUF`; the client uses non-blocking `select` and keeps feeding frames during compute. Same hardware: 480p compute went from ~8 fps to **19.6 fps**, e2e median 688 ms.
 
 ## CLI
 
@@ -300,10 +310,15 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 | Mode | Role | Measured |
 |---|---|---|
-| 480×832 portrait | Primary, quality first | RTX 5090 Laptop 24 GB: **9.25 fps** (power wall + half the SMs — not fixable on a laptop). RTX 4090 reference ≈24.5 fps; local run pending |
-| 384×672 portrait | High frame rate | RTX 5090 Laptop: **12.20 fps**. RTX 4090 reference ≈40.2 fps; local run pending |
+| 480×832 portrait | Primary, quality first | **RTX 4090 desktop: compute 19.6 fps / 16.4 fps effective, e2e median 688 ms (p90 847 ms)**; chunk 406–415 ms = enc 161 + dit 201 + dec 46 ms |
+| 384×672 portrait | High frame rate | **RTX 4090 desktop: compute 32.5 fps / 18.9 fps effective, e2e median 434 ms (p90 585 ms)**; chunk 245–248 ms = enc 101 + dit 120 + dec 27 ms |
+| 5090 Laptop 24 GB | Preview / remote client | 9.25 fps @480×832, 12.20 fps @384×672 (150 W power wall + half the SMs; use it as a `remote` client against a desktop engine) |
 
-Acceptance bar used by this project: ≥18 fps at 480×832 or ≥28 fps at 384×672, with <0.8 s end-to-end. Desktop 40/50 series are expected to clear it; the laptop 5090 hits its 150 W power limit and is better used as a preview client against a desktop engine over the LAN.
+`compute fps` = engine-only chunk throughput, `effective fps` = frames actually delivered end to end, `e2e` = per-frame latency from socket write to socket read. Measured with the universal 7-arch exe on RTX 4090 24 GB (sm_89); cold weight load ≈6.5 min first time, ≈6 s warm.
+
+Acceptance bar used by this project: ≥18 fps at 480×832 or ≥28 fps at 384×672, with <0.8 s end-to-end. The 4090 clears both; the laptop 5090 hits its 150 W power limit and is better used as a preview client against a desktop engine over the LAN.
+
+480×832 is at 19.6 fps vs the native 22 fps — about 11% short. The only remaining lever we identified is **overlapping VAE encode(k+1) with DiT(k) on separate CUDA streams** (enc is 40% of a chunk). `--cuda-graph` gave no benefit here (480p degraded to 794 ms chunks and 1113 ms e2e) and was dropped.
 
 There is **no 720p mode**: only the 480p weights are open-sourced; the paper's 35 FPS @720p is a 5-GPU result. The official PyTorch path peaks at 28.4 GB and OOMs on 24 GB cards — hence the FP8 native engine.
 
