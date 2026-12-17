@@ -83,6 +83,9 @@ for path in sorted(glob.glob(os.path.join(ROOT, "workflows", "*.json"))):
         problems.append("节点数量应为 1")
     if not any(t == "Note" for t in types_):
         problems.append("缺 Note 说明节点")
+    # ComfyUI 拒收没有输出节点的图（prompt_no_outputs），示例必须能直接「运行」
+    if not any(t == "PreviewAny" for t in types_):
+        problems.append("缺输出节点 PreviewAny（否则队列报 prompt_no_outputs）")
     if main:
         w = main[0]["widgets_values"]
         if len(w) != nwidget:

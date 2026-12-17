@@ -158,7 +158,7 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 唯一例外是 `08`：它是「录制产物 → H3 参考视频」的衔接模板，图上真有三个节点和两条连线（配置节点 + Load Video + H3 参考视频入口），其余 7 张都是 Note + 配置节点的空跑图。
 
-**为什么是一张"空跑"的图**：这个插件的产出不是图片，而是一条实时视频流。配置节点故意不进执行图，只负责把参数写进引擎、返回「工作台地址」和「状态」两串文字，真正的画面在 `/bsai_tryon` 工作台里看。这样 ComfyUI 的调度器不会被一条常驻视频流卡住，你还能同时跑别的出图任务。
+**为什么每张图都挂一个 `PreviewAny`**：这个插件的产出不是图片，而是一条实时视频流——真正的画面在 `/bsai_tryon` 工作台里。配置节点只写参数并返回「工作台地址」和「状态」两串文字，所以必须挂一个输出节点（这里用内置的 `PreviewAny` 接「状态」），否则 ComfyUI 会直接拒收：`invalid prompt: prompt_no_outputs`。挂上之后就能正常点「运行」，跑完在 PreviewAny 里看到那串状态（例如 `就绪 | 480x832 | RTX 4090 sm_89 | 引擎 wearact_daemon.exe (通用 multi-arch)`），调度器也不会被常驻视频流卡住。
 
 ### 公共参数（配置节点上的 7 个控件）
 
@@ -423,7 +423,7 @@ There is **no 720p mode**: only the 480p weights are open-sourced; the paper's 3
 
 The one exception is `08`: a hand-off template (config node + Load Video + the H3 reference-video entry, with two real links). The other seven are Note-plus-config-node graphs.
 
-**Why an "empty" graph:** this plugin does not produce images, it produces a live video stream. The config node deliberately stays out of the execution graph: it writes the settings into the engine and returns two strings (studio URL, status), while the picture lives in the `/bsai_tryon` studio page. That way the ComfyUI scheduler is never blocked by a long-lived stream and you can keep queuing render jobs.
+**Why every graph carries a `PreviewAny`:** this plugin does not produce images, it produces a live video stream — the picture lives in the `/bsai_tryon` studio page. The config node only writes settings and returns two strings (studio URL, status), so the graph needs a real output node (the built-in `PreviewAny` wired to 状态) or ComfyUI refuses to queue it with `invalid prompt: prompt_no_outputs`. With it, 运行 works and the status string shows up in PreviewAny (e.g. `就绪 | 480x832 | RTX 4090 sm_89 | 引擎 wearact_daemon.exe (通用 multi-arch)`), while the scheduler is never blocked by a long-lived stream.
 
 ### The seven widgets
 

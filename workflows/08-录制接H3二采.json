@@ -1,6 +1,6 @@
 {
-  "last_node_id": 4,
-  "last_link_id": 2,
+  "last_node_id": 5,
+  "last_link_id": 3,
   "nodes": [
     {
       "id": 1,
@@ -51,7 +51,9 @@
         {
           "name": "状态",
           "type": "STRING",
-          "links": [],
+          "links": [
+            3
+          ],
           "slot_index": 1
         }
       ],
@@ -264,6 +266,41 @@
         0.0
       ],
       "title": "H3 参考视频入口 · 接二采精修"
+    },
+    {
+      "id": 5,
+      "type": "PreviewAny",
+      "pos": [
+        910,
+        300
+      ],
+      "size": [
+        330,
+        190
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": [],
+      "title": "运行结果 · 状态"
     }
   ],
   "links": [
@@ -282,6 +319,14 @@
       4,
       8,
       "AUDIO"
+    ],
+    [
+      3,
+      2,
+      1,
+      5,
+      0,
+      "STRING"
     ]
   ],
   "groups": [],

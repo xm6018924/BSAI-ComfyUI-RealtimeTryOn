@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.5 — 2026-12-17
+
+**修掉「示例图根本不能运行」的硬伤**
+- 8 张示例全部挂上内置 `PreviewAny`，接配置节点的「状态」输出。此前只有 Note + 配置节点、没有任何输出节点，ComfyUI 点「运行」直接拒收：`invalid prompt: {'type': 'prompt_no_outputs', 'message': 'Prompt has no outputs'}` —— README 写的「运行本工作流」等于跑不起来
+- `tools/check_workflows.py` 增加断言：缺 `PreviewAny` 即 FAIL，防止以后再退回不可运行的状态
+- 实测（8181，RTX 4090 sm_89）：按下图提交 `BSAIRealtimeTryOn(启动引擎=否) → PreviewAny(状态)`，队列受理、`status_str=success`，PreviewAny 显示 `未启动 | 480x832 | NVIDIA GeForce RTX 4090 sm_89 | 引擎 - ()`
+- README 中英双语把「为什么是空跑图」改写成「为什么必须挂 PreviewAny」，与实现对齐
+
 ## v1.0.4 — 2026-12-17
 
 **示例工作流：补第 8 张，修两处空壳**

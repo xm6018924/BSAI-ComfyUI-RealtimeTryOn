@@ -11,9 +11,10 @@ NODE = "BSAIRealtimeTryOn"
 def wf(name, title, note, widgets):
     if len(widgets) == 6:          # 第 7 个是可选「试穿提示词嵌入」，留空
         widgets = widgets + [""]
+    L = 1                          # 状态 -> PreviewAny
     doc = {
-        "last_node_id": 2,
-        "last_link_id": 0,
+        "last_node_id": 3,
+        "last_link_id": L,
         "nodes": [
             {
                 "id": 1, "type": "Note", "pos": [40, -300], "size": [430, 230], "flags": {},
@@ -25,13 +26,22 @@ def wf(name, title, note, widgets):
                 "order": 1, "mode": 0, "inputs": [],
                 "outputs": [
                     {"name": "工作台地址", "type": "STRING", "links": [], "slot_index": 0},
-                    {"name": "状态", "type": "STRING", "links": [], "slot_index": 1},
+                    {"name": "状态", "type": "STRING", "links": [L], "slot_index": 1},
                 ],
                 "properties": {"Node name for S&R": NODE},
                 "widgets_values": widgets, "title": title,
             },
+            {
+                "id": 3, "type": "PreviewAny", "pos": [520, 30], "size": [330, 190], "flags": {},
+                "order": 2, "mode": 0,
+                "inputs": [{"name": "source", "type": "*", "link": L}],
+                "outputs": [{"name": "STRING", "type": "STRING", "links": [], "slot_index": 0}],
+                "properties": {"Node name for S&R": "PreviewAny"},
+                "widgets_values": [], "title": "运行结果 · 状态",
+            },
         ],
-        "links": [], "groups": [], "config": {}, "extra": {"ds": {"scale": 1, "offset": [0, 0]}},
+        "links": [[L, 2, 1, 3, 0, "STRING"]], "groups": [],
+        "config": {}, "extra": {"ds": {"scale": 1, "offset": [0, 0]}},
         "version": 0.4,
     }
     path = os.path.join(OUT, name)
@@ -117,10 +127,10 @@ def wf_handoff(name, title):
 5. 二采精修开关在主节点（BSAI H3 Film Factory）的 second_pass_pipeline，
    不在本图里；录制是 22fps 封装，成片帧率由主节点决定。
 没有 H3 插件时这张图仍可打开，只是参考视频节点显示为缺失。"""
-    L_img, L_aud = 1, 2
+    L_img, L_aud, L_st = 1, 2, 3
     doc = {
-        "last_node_id": 4,
-        "last_link_id": 2,
+        "last_node_id": 5,
+        "last_link_id": L_st,
         "nodes": [
             {"id": 1, "type": "Note", "pos": [40, -340], "size": [470, 250], "flags": {},
              "order": 0, "mode": 0, "inputs": [], "outputs": [], "properties": {},
@@ -129,7 +139,7 @@ def wf_handoff(name, title):
              "order": 1, "mode": 0, "inputs": [],
              "outputs": [
                  {"name": "工作台地址", "type": "STRING", "links": [], "slot_index": 0},
-                 {"name": "状态", "type": "STRING", "links": [], "slot_index": 1},
+                 {"name": "状态", "type": "STRING", "links": [L_st], "slot_index": 1},
              ],
              "properties": {"Node name for S&R": NODE},
              "widgets_values": ["否", "本机引擎", "127.0.0.1:8899", "480x832 竖版", "", "", ""],
@@ -175,10 +185,17 @@ def wf_handoff(name, title):
              "properties": {"Node name for S&R": "A_MiniMaxH3StoryboardRefVideo"},
              "widgets_values": [480, 832, 124, "max", 1, 0.0],
              "title": "H3 参考视频入口 · 接二采精修"},
+            {"id": 5, "type": "PreviewAny", "pos": [910, 300], "size": [330, 190], "flags": {},
+             "order": 4, "mode": 0,
+             "inputs": [{"name": "source", "type": "*", "link": L_st}],
+             "outputs": [{"name": "STRING", "type": "STRING", "links": [], "slot_index": 0}],
+             "properties": {"Node name for S&R": "PreviewAny"},
+             "widgets_values": [], "title": "运行结果 · 状态"},
         ],
         "links": [
             [L_img, 3, 0, 4, 5, "IMAGE"],
             [L_aud, 3, 2, 4, 8, "AUDIO"],
+            [L_st, 2, 1, 5, 0, "STRING"],
         ],
         "groups": [], "config": {}, "extra": {"ds": {"scale": 1, "offset": [0, 0]}},
         "version": 0.4,
