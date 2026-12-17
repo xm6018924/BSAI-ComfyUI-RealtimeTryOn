@@ -205,21 +205,65 @@ async def _ws(request):
     loop = asyncio.get_running_loop()
     stop_flag = threading.Event()
     rec_state = {"rec": None, "on": False}
-    stats = {"chunks": 0, "frames": 0, "t_first": None, "t_chunk": None, "dropped": 0}
-    flow = {"pending": 0, "need": 5}
+    stats = {"chunks": 0, "frames": 0, "t_first": None, "t_chunk": None,
+             "t_last": None, "dropped": 0}
+    # 发送窗：sent-received 超过 need*2 就丢帧，绝不排队（见 README「收帧必须和计算重叠」）
+    flow = {"sent": 0, "received": 0, "need": 5, "reset": False, "last_push": 0.0}
 
     def emit(obj):
         loop.call_soon_threadsafe(out_q.put_nowait, ("json", obj))
+
+    def reader(link):
+        """独立读线程：计算期间也在收块，这才是实时吞吐的来源。"""
+        while not stop_flag.is_set():
+            try:
+                frames = link.read_chunk()
+            except Exception as exc:  # noqa: BLE001
+                if stop_flag.is_set():
+                    return
+                if isinstance(exc, TimeoutError) or "timed out" in str(exc).lower():
+                    if (flow["sent"] - flow["received"] > 0
+                            and time.perf_counter() - flow["last_push"] < 5.0):
+                        emit({"type": "error", "msg": "引擎超时：有帧在途但 30 秒没回块"})
+                        return
+                    continue          # 客户端暂停没送帧，属正常空闲
+                emit({"type": "error", "msg": f"recv: {type(exc).__name__}: {exc}"})
+                return
+            now = time.perf_counter()
+            if flow["reset"] and len(frames) <= 5:
+                flow["reset"] = False
+                flow["received"] = len(frames)
+            else:
+                flow["received"] += len(frames)
+            dt = (now - stats["t_last"]) * 1000.0 if stats["t_last"] else 0.0
+            stats["t_last"] = now
+            if stats["t_first"] is None:
+                stats["t_first"] = time.time()
+            stats["chunks"] += 1
+            stats["frames"] += len(frames)
+            stats["t_chunk"] = dt
+            for rgb in frames:
+                if rec_state["on"] and rec_state["rec"] is not None:
+                    rec_state["rec"].write(rgb)
+                loop.call_soon_threadsafe(out_q.put_nowait, ("frame", _jpeg_from_rgb(rgb, width, height)))
+            if len(frames) > 5:
+                flow["need"] = 8
+            emit({"type": "chunk", "n": len(frames), "ms": round(dt, 1),
+                  "fps": round(len(frames) * 1000.0 / max(dt, 1e-6), 2),
+                  "chunks": stats["chunks"], "dropped": stats["dropped"]})
 
     def worker():
         link = None
         try:
             link = EngineLink(manager.cfg["host"], manager.cfg["port"])
+            threading.Thread(target=reader, args=(link,), daemon=True).start()
             if garment:
                 link.set_garment(_load_garment_rgb(garment, width, height))
+                flow["reset"] = True
+                flow["sent"] = 0
+                flow["received"] = 0
+                flow["need"] = 5
                 emit({"type": "garment", "name": garment})
-            pending = 0
-            first = True
             while not stop_flag.is_set():
                 try:
                     item = in_q.get(timeout=0.5)
@@ -230,41 +274,22 @@ async def _ws(request):
                 kind, payload = item
                 if kind == "R":
                     link.set_garment(payload)
-                    pending = 0
-                    first = True
-                    flow["pending"] = 0
+                    flow["reset"] = True
+                    flow["sent"] = 0
+                    flow["received"] = 0
                     flow["need"] = 5
                     emit({"type": "garment_ok"})
                     continue
-                link.push_frame(payload)
-                pending += 1
-                flow["pending"] = pending
-                need = 5 if first else 8
-                if pending < need:
+                if flow["sent"] - flow["received"] >= flow["need"] * 2:
+                    stats["dropped"] += 1        # 引擎跟不上：丢帧，维护低延迟
                     continue
-                t0 = time.perf_counter()
-                frames = link.read_chunk()
-                dt = (time.perf_counter() - t0) * 1000.0
-                if stats["t_first"] is None:
-                    stats["t_first"] = time.time()
-                stats["chunks"] += 1
-                stats["frames"] += len(frames)
-                stats["t_chunk"] = dt
-                for rgb in frames:
-                    jpg = _jpeg_from_rgb(rgb, width, height)
-                    loop.call_soon_threadsafe(out_q.put_nowait, ("frame", jpg))
-                    if rec_state["on"] and rec_state["rec"] is not None:
-                        rec_state["rec"].write(rgb)
-                emit({"type": "chunk", "n": len(frames), "ms": round(dt, 1),
-                      "fps": round(len(frames) * 1000.0 / max(dt, 1e-6), 2),
-                      "chunks": stats["chunks"], "dropped": stats["dropped"]})
-                pending = 0
-                first = False
-                flow["pending"] = 0
-                flow["need"] = 8
+                link.push_frame(payload)
+                flow["sent"] += 1
+                flow["last_push"] = time.perf_counter()
         except Exception as exc:  # noqa: BLE001
             emit({"type": "error", "msg": f"{type(exc).__name__}: {exc}"})
         finally:
+            stop_flag.set()
             if link is not None:
                 link.close()
 
@@ -290,7 +315,10 @@ async def _ws(request):
                     continue
                 ctype = cmd.get("type")
                 if ctype == "garment":
-                    name = cmd.get("name", "")
+                    name = (cmd.get("name", "") or "").strip()
+                    if not name:
+                        await ws.send_str(json.dumps({"type": "error", "msg": "没有选择服装，请先在衣橱里点一件"}))
+                        continue
                     try:
                         rgb = _load_garment_rgb(name, width, height)
                         in_q.put_nowait(("R", rgb))
@@ -308,7 +336,7 @@ async def _ws(request):
                 elif ctype == "ping":
                     await ws.send_str(json.dumps({"type": "pong"}))
             elif msg.type == web.WSMsgType.BINARY:
-                if flow["pending"] >= flow["need"]:
+                if flow["sent"] - flow["received"] >= flow["need"] * 2:
                     stats["dropped"] += 1        # live semantics: 落后就丢帧，不排队
                     continue
                 try:
@@ -346,3 +374,4 @@ def register_routes():
     routes.get("/bsai_tryon/garment/{name}")(_garment_file)
     routes.get("/bsai_tryon/ws")(_ws)
     print("[BSAI-TryOn] routes registered at /bsai_tryon")
+

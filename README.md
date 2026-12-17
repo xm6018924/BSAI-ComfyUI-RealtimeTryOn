@@ -116,6 +116,15 @@ powershell -ExecutionPolicy Bypass -File launch_engine.ps1
 
 **收帧必须和计算重叠（关键）**：daemon 早期是严格串行——收满 8 帧→计算→发送，计算期间不读 socket，客户端又被门控卡住，于是单块时间 = 发送节拍(8×45ms) + 计算(405ms)，480p 只有 8fps 量级。现在 daemon 内置**读线程 + 有界队列**（`kQueueCap=32`，超了丢最旧）、`accept` 后把 `SO_SNDBUF/SO_RCVBUF` 拉到 16MB，客户端改用 `select` 非阻塞收包、计算期间继续送帧，同一套硬件 480p compute 从 ~8fps 提到 **19.6fps**、e2e 中位 688ms。
 
+**同一套语义也落在插件里**：`server.py` 的 WebSocket 桥是"发送线程 + 独立读线程"，发送窗口按 `sent - received >= need*2` 丢帧，浏览器路径不会重新退化成串行。不想开 ComfyUI 也能自检：
+
+```powershell
+python tools\test_ws_bridge.py              # 假引擎 45ms/块 → 期望 ~20.8 fps 交付、0 丢帧
+$env:FAKE_COMPUTE_MS=900; python tools\test_ws_bridge.py   # 假引擎 ~8.9 fps → 期望交付 ~8.8 fps、大量丢帧
+```
+
+这一步不占 GPU，验证的是"桥不会成为瓶颈、落后只丢帧不排队"。
+
 ## 命令行参数
 
 ```
@@ -296,6 +305,15 @@ reply:     'F' + uint32 len + RGB24 × n  # 5 frames in the first chunk, 8 per c
 **Live semantics = drop, never catch up.** The client pushes a frame only while `pending < need*2` and discards anything newer; the tail chunk is padded with the last frame. This was learned the hard way: a send-first loop filled the socket buffer, latency climbed past 20 s and the daemon eventually errored with `send failed`.
 
 **Receive must overlap compute (critical).** The daemon used to be strictly serial: collect 8 frames → compute → send, not reading the socket while computing, while the client was gated at 8 frames — so each chunk cost `send pacing (8×45 ms) + compute (405 ms)` and 480p ran at ~8 fps. The daemon now has a **reader thread with a bounded queue** (`kQueueCap=32`, oldest dropped when full) plus 16 MB `SO_SNDBUF/SO_RCVBUF`; the client uses non-blocking `select` and keeps feeding frames during compute. Same hardware: 480p compute went from ~8 fps to **19.6 fps**, e2e median 688 ms.
+
+**The plugin uses the same semantics.** The WebSocket bridge in `server.py` runs a send thread plus an independent reader thread and gates on `sent - received >= need*2`, so the browser path cannot silently degrade back to serial. It can be checked without a GPU or a running ComfyUI:
+
+```powershell
+python tools\test_ws_bridge.py                              # fake engine 45 ms/chunk → expect ~20.8 fps delivered, 0 dropped
+$env:FAKE_COMPUTE_MS=900; python tools\test_ws_bridge.py     # fake engine ~8.9 fps → expect ~8.8 fps delivered, many dropped
+```
+
+That check proves the bridge is not the bottleneck and that falling behind drops frames instead of queueing them.
 
 ## CLI
 

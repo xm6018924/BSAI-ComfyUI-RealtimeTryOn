@@ -344,6 +344,7 @@ class EngineLink:
         self.width = self.cfg["width"]
         self.height = self.cfg["height"]
         self.frame_bytes = self.cfg["frame_bytes"]
+        self.sock.settimeout(30)   # 稳态读写 30s 超时，断线/停机能及时退出
 
     def _recv(self, n):
         buf = bytearray()
@@ -372,11 +373,19 @@ class EngineLink:
         n = length // self.frame_bytes
         return [payload[i * self.frame_bytes:(i + 1) * self.frame_bytes] for i in range(n)]
 
+    def shutdown(self):
+        """从别的线程打断阻塞的 recv，让读线程立刻退出。"""
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
     def close(self):
         try:
             self.sock.sendall(b"Q")
         except OSError:
             pass
+        self.shutdown()
         try:
             self.sock.close()
         except OSError:
