@@ -154,21 +154,63 @@ wearact_daemon.exe --dit <fp8> --vae-enc <enc> --vae-dec <dec> --cond <cond> \
 
 ## 示例工作流
 
-`workflows/` 下每个功能一张图，结构都一样：一张 **Note 写清按哪几步操作** + 一个配置节点。拖进 ComfyUI 画布即可用，也可以复制到 `ComfyUI/user/default/workflows/` 让它出现在工作流列表里。
+`workflows/` 下每个功能一张图，结构统一：一张 **Note 写操作步骤** + 一个配置节点。拖进 ComfyUI 画布就能用；想让它出现在左侧工作流列表，把 json 复制到 `ComfyUI/user/default/workflows/`。
 
-| 文件 | 演示的功能 |
+**为什么是一张"空跑"的图**：这个插件的产出不是图片，而是一条实时视频流。配置节点故意不进执行图，只负责把参数写进引擎、返回「工作台地址」和「状态」两串文字，真正的画面在 `/bsai_tryon` 工作台里看。这样 ComfyUI 的调度器不会被一条常驻视频流卡住，你还能同时跑别的出图任务。
+
+### 公共参数（配置节点上的 7 个控件）
+
+| 控件 | 说明 |
 |---|---|
-| `01-摄像头-480p主档.json` | 摄像头输入 + 480×832 主档，引擎自动拉起 |
-| `02-摄像头-384p高帧率.json` | 同一路摄像头切 384×672，延迟从 0.69s 降到 0.43s |
-| `03-上传视频-换装对比.json` | 无摄像头时用视频文件循环播放，边播边换装对比 |
-| `04-衣橱批量-录制出片.json` | 一次上传多件衣服、逐件切换、录成 mp4 |
-| `05-远程引擎-笔记本连台机.json` | `局域网远程引擎` 模式，笔记本连台机 4090 的引擎 |
-| `06-只自检-不启动引擎.json` | 只看显卡/算力/引擎/cuDNN 与工作台地址，不吃显存 |
-| `07-老卡补引擎-sm75.json` | 卡不在七架构里（如 20 系 sm_75）时指定专用 exe |
+| 启动引擎 | `是` 运行时就拉起引擎并等到 ready；`否` 只写配置，稍后在工作台点「启动引擎（服务端）」 |
+| 引擎模式 | `本机引擎` 在本机拉进程；`局域网远程引擎` 只连远端，不在本机吃显存 |
+| 引擎地址 | `host:port`，默认 `127.0.0.1:8899` |
+| 分辨率档 | `480x832 竖版`（质量优先）/ `384x672 竖版`（高帧率） |
+| 引擎exe | 留空=按显卡算力自动挑（专用 smXX > 通用七架构）；也可填专用 exe 的绝对路径 |
+| 模型目录 | 留空=用本机 `engine_config.json` 的 `models_dir`，所以同一份 json 换机器不用改 |
+| 试穿提示词嵌入 | 留空=用 `模型目录/cond.safetensors`；也可填自己的嵌入文件 |
 
-配置节点本身不参与出图，只把参数写进引擎、返回「工作台地址」和「状态」两串文字；真正的画面上工作台看。
+### 01 摄像头 · 480×832 主档 — `01-摄像头-480p主档.json`
 
-工作流里「模型目录」留空 = 用本机 `engine_config.json` 的 `models_dir`，所以同一份 json 在 4090（`D:\WearAct\models`）和笔记本（`G:\models`）上都能直接跑。
+- **实现的功能**：摄像头实时换装，质量优先档，稳态引擎吞吐 19.6fps、端到端约 0.69s。
+- **怎么用**：运行 → 首跑冷加载权重约 6 分钟（之后热启动约 6 秒）→ 打开节点输出的「工作台地址」或在顶栏点 🪄 实时试穿 → 「摄像头」→ 下拉切相机 → 衣橱点一件衣服。
+- **走的实现**：浏览器 `getUserMedia` 抓帧 → JPEG 走 `WS /bsai_tryon/ws?w=480&h=832` → 服务端发送线程 + 读线程转给引擎；衣橱图走 `GET /bsai_tryon/garment/{name}`。
+
+### 02 摄像头 · 384×672 高帧率 — `02-摄像头-384p高帧率.json`
+
+- **实现的功能**：同一路相机切到 384×672，引擎吞吐 32.5fps、端到端约 0.43s，摄像头 30fps 基本跟手。
+- **怎么用**：运行 → 工作台 → 摄像头。换尺寸要重新点一次「连接引擎」，让引擎按 384×672 重启（WS 的 `w/h` 必须与引擎一致）。
+- **走的实现**：与 01 同一条链路，只是 WS 查询参数与引擎 `--width/--height` 都变 384×672。
+
+### 03 上传视频 · 换装对比 — `03-上传视频-换装对比.json`
+
+- **实现的功能**：没有摄像头、或要用固定素材反复比对不同服装时，用视频文件当输入源并循环播放。
+- **怎么用**：运行 → 工作台「输入源」里选一个 mp4/mov → 播放中在衣橱点不同衣服，同一走位同一束光下比效果。
+- **走的实现**：`<input type="file" accept="video/*">` + 隐藏的 `<video loop>` 解码取帧，之后与摄像头完全同一条 WS 链路；素材建议单人全身、动作幅度大、背景干净。
+
+### 04 衣橱批量 · 录制出片 — `04-衣橱批量-录制出片.json`
+
+- **实现的功能**：一次上传多件衣服，边换装边录成 mp4，产物落 `ComfyUI/output/bsai_tryon_<时间戳>.mp4`。
+- **怎么用**：运行 → 衣橱区一次选多张图（png/jpg/webp）→「开始录制」→ 逐件点衣服 → 再点一次结束。
+- **走的实现**：上传走 `POST /bsai_tryon/garment`（multipart，落 `ComfyUI/user/bsai_tryon/garments`）；点缩略图发 `{"type":"garment","name":…}`，服务端发 `R` 帧让引擎清 KV cache 重编码参考图；录制发 `{"type":"record","on":true}`，服务端起 ffmpeg rawvideo 管道按 22fps 封装。
+
+### 05 远程引擎 · 笔记本连台机 — `05-远程引擎-笔记本连台机.json`
+
+- **实现的功能**：笔记本本地只有 9–12fps，把计算放到台机 4090，笔记本只当显示端。
+- **怎么用**：台机先把 `engine_config.json` 的 `bind` 改 `0.0.0.0` 并放行 8899 端口，然后本工作流设 `局域网远程引擎`、地址填台机 IP:8899、`启动引擎=否`。
+- **走的实现**：`mode=remote` 时 `manager.start()` 只做一次 TCP 探活，不在本机拉进程；帧流仍是本机 ComfyUI 的 WS，只是后端 `EngineLink` 指向远端 8899。远端引擎占约 11.7GB 显存，台机在跑渲染时不要开。
+
+### 06 只自检 · 不启动引擎 — `06-只自检-不启动引擎.json`
+
+- **实现的功能**：先确认这台机器能不能跑，不看画面、不吃显存。
+- **怎么用**：运行（`启动引擎=否`）→ 看「状态」串里的分辨率、显卡与算力、选中的引擎文件、来源；再打开工作台看右栏「硬件」四项：显卡 / 算力 / 引擎 / cuDNN。
+- **走的实现**：只读 `GET /bsai_tryon/status`；`nvidia-smi --query-gpu=compute_cap` 识别算力，`resolve_engine()` 按「config 指定 > 专用 smXX > 通用多架构 > 明确报错」四级挑 exe，`find_cudnn()` 多路径找 cuDNN 9。确认没问题再在工作台点「启动引擎（服务端）」（`POST /bsai_tryon/engine/start`）。
+
+### 07 老卡补引擎 · 如 20 系 sm_75 — `07-老卡补引擎-sm75.json`
+
+- **实现的功能**：卡不在通用 exe 的七套架构（80/86/87/89/90/100/120）里时，用专用 exe 顶上；没专用 exe 时插件会明确报「未编入」而不是黑屏。
+- **怎么用**：先 `tools\build_engine.ps1 -Arch 75` 编出 `wearact_daemon_sm75.exe` 放进 `engine\`，再在本工作流「引擎exe」里填它的绝对路径。
+- **走的实现**：`resolve_engine()` 的优先级顺序，加上 `engine/engines.json` 里通用包声明的架构清单校验；通用包保留 PTX，更晚的架构还能 JIT 兜底。
 
 ```powershell
 # 校验所有示例：结构、控件数量、并真跑一遍节点配置逻辑（强制不启动引擎）
@@ -176,6 +218,8 @@ python tools\check_workflows.py
 # 重新生成示例（改完文案后跑）
 python tools\make_workflows.py
 ```
+
+`check_workflows.py` 的期望输出是 7 行 `OK … | 未启动 | <分辨率> | <显卡> <算力> | 引擎 - ()`，最后一行 `ALL OK`。它把「启动引擎」强制改成「否」，所以不会偷偷占显存。
 
 ## 其它 N 卡要补引擎时
 
@@ -367,26 +411,70 @@ There is **no 720p mode**: only the 480p weights are open-sourced; the paper's 3
 
 ## Example workflows
 
-`workflows/` holds one graph per feature. Each is a **Note with the exact steps** plus the config node — drag it onto the canvas, or copy it into `ComfyUI/user/default/workflows/` so it shows up in the workflow list.
+`workflows/` holds one graph per feature. Each is a **Note with the exact steps** plus the config node — drag it onto the canvas, or copy the json into `ComfyUI/user/default/workflows/` so it shows up in the workflow list.
 
-| File | Feature it demonstrates |
+**Why an "empty" graph:** this plugin does not produce images, it produces a live video stream. The config node deliberately stays out of the execution graph: it writes the settings into the engine and returns two strings (studio URL, status), while the picture lives in the `/bsai_tryon` studio page. That way the ComfyUI scheduler is never blocked by a long-lived stream and you can keep queuing render jobs.
+
+### The seven widgets
+
+| Widget | Meaning |
 |---|---|
-| `01-摄像头-480p主档.json` | Webcam input at 480×832, engine auto-started |
-| `02-摄像头-384p高帧率.json` | Same webcam at 384×672, latency 0.69 s → 0.43 s |
-| `03-上传视频-换装对比.json` | No webcam: loop a video file and switch garments against identical motion |
-| `04-衣橱批量-录制出片.json` | Upload several garments, cycle them, record to mp4 |
-| `05-远程引擎-笔记本连台机.json` | `remote` mode: laptop drives a desktop 4090 engine over LAN |
-| `06-只自检-不启动引擎.json` | Inspect GPU / arch / engine / cuDNN and the studio URL without allocating VRAM |
-| `07-老卡补引擎-sm75.json` | Point at a purpose-built exe for an arch outside the seven (e.g. Turing sm_75) |
+| Start engine | `是` spawns the engine and waits until ready; `否` only writes the config, start it later from the studio |
+| Engine mode | `本机引擎` spawns locally; `局域网远程引擎` connects to a remote engine and allocates nothing locally |
+| Engine address | `host:port`, default `127.0.0.1:8899` |
+| Resolution | `480x832 竖版` (quality) / `384x672 竖版` (frame rate) |
+| Engine exe | empty = auto-select by compute capability (dedicated smXX > universal 7-arch); or an absolute path |
+| Models dir | empty = use `models_dir` from this machine's `engine_config.json`, so one json runs on any box |
+| Prompt embedding | empty = `models_dir/cond.safetensors`; or point at your own `.safetensors` |
 
-The config node never renders anything — it writes the settings into the engine and returns two strings: the studio URL and a status line. Images appear in the studio page.
+### 01 Webcam, 480×832 primary — `01-摄像头-480p主档.json`
 
-Leaving `模型目录` empty makes the workflow use the local `engine_config.json` `models_dir`, so one json runs unchanged on a 4090 (`D:\WearAct\models`) and a laptop (`G:\models`).
+- **What it does:** real-time try-on from a webcam at the quality-first tier, 19.6 fps engine throughput, ~0.69 s end to end.
+- **How to use it:** run → first cold start loads weights in ~6 min (~6 s warm) → open the returned studio URL or click 🪄 in the top bar → `摄像头` → pick the camera in the dropdown → click a garment.
+- **How it is wired:** browser `getUserMedia` → JPEG over `WS /bsai_tryon/ws?w=480&h=832` → server send thread + reader thread → engine; garment thumbnails come from `GET /bsai_tryon/garment/{name}`.
+
+### 02 Webcam, 384×672 high frame rate — `02-摄像头-384p高帧率.json`
+
+- **What it does:** same camera at 384×672, 32.5 fps engine throughput, ~0.43 s end to end — roughly 1:1 with a 30 fps camera.
+- **How to use it:** run → studio → camera. After changing size, click "connect engine" once so the engine restarts at 384×672 (the WS `w/h` must match the engine).
+- **How it is wired:** same path as 01; only the WS query and the engine `--width/--height` change.
+
+### 03 Uploaded video, garment comparison — `03-上传视频-换装对比.json`
+
+- **What it does:** no webcam, or you want to compare garments against identical motion and light — use a video file as the source, looped.
+- **How to use it:** run → studio → pick an mp4/mov under the input source → switch garments while it plays.
+- **How it is wired:** `<input type="file" accept="video/*">` plus a hidden `<video loop>` that is sampled for frames, then the exact same WS path. Best source: one person, full body, large motion, clean background.
+
+### 04 Wardrobe batch, record to file — `04-衣橱批量-录制出片.json`
+
+- **What it does:** upload several garments at once, cycle them, record the result to `ComfyUI/output/bsai_tryon_<timestamp>.mp4`.
+- **How to use it:** run → select multiple images in the wardrobe area (png/jpg/webp) → "start recording" → click garments → click again to stop.
+- **How it is wired:** uploads go to `POST /bsai_tryon/garment` (multipart, stored under `ComfyUI/user/bsai_tryon/garments`); clicking a thumbnail sends `{"type":"garment","name":…}`, the server writes an `R` frame so the engine clears its KV cache and re-encodes the reference; recording sends `{"type":"record","on":true}` and the server pipes raw RGB into ffmpeg at 22 fps.
+
+### 05 Remote engine, laptop driving a desktop — `05-远程引擎-笔记本连台机.json`
+
+- **What it does:** a laptop 5090 only reaches 9–12 fps locally; move the compute to a desktop 4090 and use the laptop as a display.
+- **How to use it:** on the desktop set `bind` to `0.0.0.0` and open port 8899, then set this workflow to `局域网远程引擎`, address `desktop-ip:8899`, `启动引擎=否`.
+- **How it is wired:** with `mode=remote`, `manager.start()` only probes the TCP port and never spawns a local process; the browser still talks to the local ComfyUI WS, only the backend `EngineLink` points at the remote 8899. The remote engine holds ~11.7 GB, so do not start it while that box is rendering.
+
+### 06 Self-check only, no engine — `06-只自检-不启动引擎.json`
+
+- **What it does:** confirm the machine can run it at all, without touching VRAM or opening a stream.
+- **How to use it:** run with `启动引擎=否` → read the status string (resolution, GPU and compute capability, which engine file, cuDNN state) → open the studio and check the four hardware rows.
+- **How it is wired:** `GET /bsai_tryon/status` only; compute capability comes from `nvidia-smi --query-gpu=compute_cap`, `resolve_engine()` picks the exe in four steps (config override > dedicated smXX > universal multi-arch > explicit error), `find_cudnn()` scans several candidates for cuDNN 9. Start the engine later with `POST /bsai_tryon/engine/start`.
+
+### 07 Legacy GPU, e.g. Turing sm_75 — `07-老卡补引擎-sm75.json`
+
+- **What it does:** a card outside the universal seven (80/86/87/89/90/100/120) needs its own exe; the plugin then uses it instead of failing, and without it you get a clear "not compiled in" error rather than a black screen.
+- **How to use it:** run `tools\build_engine.ps1 -Arch 75`, drop `wearact_daemon_sm75.exe` into `engine\`, then put its absolute path into the `引擎exe` widget of this workflow.
+- **How it is wired:** the `resolve_engine()` priority list plus the arch manifest in `engine/engines.json`; the universal binary keeps PTX so newer arches can still JIT.
 
 ```powershell
 python tools\check_workflows.py    # structure, widget count, and a real run() of the config node (engine forced off)
 python tools\make_workflows.py     # regenerate the examples after editing the copy
 ```
+
+Expected output is seven `OK … | 未启动 | <res> | <gpu> <arch> | 引擎 - ()` lines and a final `ALL OK`. The checker forces the start-engine widget to `否`, so it never quietly allocates VRAM.
 
 ## Adding support for another GPU
 
