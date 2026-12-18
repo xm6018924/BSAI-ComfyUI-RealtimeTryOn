@@ -285,16 +285,18 @@ class EngineManager:
                 self.ready = True
 
     def wait_ready(self, timeout=240.0):
+        """等到守护进程打印 listening。
+
+        注意：engine 是单会话守护进程，工作台已经占着 8899 时，再开第二条 TCP
+        连接会一直卡在 SYN 队列里（表现为 connect 超时），所以这里只认日志里的
+        listening 标记，不再做 TCP 探活 —— 否则「启动引擎」会干等满 240 秒。
+        """
         t0 = time.time()
         while time.time() - t0 < timeout:
             if self.proc and self.proc.poll() is not None:
                 return False
             if self.ready:
-                try:
-                    with socket.create_connection((self.cfg["host"], self.cfg["port"]), timeout=1):
-                        return True
-                except OSError:
-                    pass
+                return True
             time.sleep(0.5)
         return False
 

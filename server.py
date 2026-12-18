@@ -135,6 +135,10 @@ async def _status(request):
 
 
 async def _engine_start(request):
+    st = manager.status()
+    if st.get("running") and st.get("ready"):
+        # 已在运行就别再探活了：engine 单会话，探活会卡满 240s，前端看起来像没反应
+        return web.json_response({"ok": True, "msg": "已在运行（就绪），无需重复启动", "engine": st})
     ok, msg = manager.start()
     if ok:
         loop = asyncio.get_running_loop()

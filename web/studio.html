@@ -88,6 +88,7 @@
     <div class="stat"><span>显卡</span><b id="sGpu">–</b></div>
     <div class="stat"><span>算力</span><b id="sArch">–</b></div>
     <div class="stat"><span>引擎</span><b id="sEng">–</b></div>
+    <div class="stat"><span>状态</span><b id="sEngState">–</b></div>
     <div class="stat"><span>cuDNN</span><b id="sCudnn">–</b></div>
 
     <h2>实时指标</h2>
@@ -159,6 +160,13 @@ async function refreshStatus() {
     $('sEng').title = e.engine_file || '';
     $('sCudnn').textContent = e.cudnn_bin ? '已找到' : '缺失';
     $('sCudnn').title = e.cudnn_bin || '';
+    const st = $('sEngState');
+    if (st) {
+      st.textContent = e.running ? (e.ready ? '运行中·就绪' : '运行中·加载中') : '未启动';
+      st.title = `${e.host || ''}:${e.port || ''}`;
+    }
+    if (!connected && e.running && e.ready) setBadge('引擎就绪（未连接）', true);
+    if (!connected && !e.running) setBadge('引擎未启动', false);
     if (e.error) log('引擎状态: ' + e.error);
   } catch (e) { /* ignore */ }
 }
@@ -346,12 +354,34 @@ $('videoFile').onchange = (e) => { const f = e.target.files[0]; if (f) useVideoF
 $('btnConnect').onclick = connect;
 $('btnDisconnect').onclick = () => { if (ws) ws.close(); };
 $('btnEngineStart').onclick = async () => {
-  log('请求启动引擎…');
+  const btn = $('btnEngineStart');
+  if (btn.disabled) return;
+  // 引擎是单会话守护进程：已有会话占着 8899 时，服务端探活会一直等到 240s 超时，
+  // 页面表现就是“点了没反应”。所以先查状态，已在运行就直接告诉用户。
+  try {
+    const st = await (await fetch('/bsai_tryon/status')).json();
+    const e = st.engine || {};
+    if (e.running && e.ready) {
+      log(`引擎已在运行（就绪，${e.width}×${e.height} @ ${e.host}:${e.port}），无需重复启动；直接点「连接引擎」`);
+      setBadge('引擎就绪', true);
+      return;
+    }
+  } catch (e) { /* 状态查不到就继续走启动 */ }
+
+  btn.disabled = true;
+  log('请求启动引擎…（首次约 20–60 秒，最长等 4 分钟）');
   setBadge('引擎启动中…', false);
-  const r = await fetch('/bsai_tryon/engine/start', { method: 'POST' });
-  const j = await r.json();
-  log('引擎: ' + j.msg);
-  setBadge(j.ok ? '引擎就绪' : '引擎异常', j.ok);
+  try {
+    const r = await fetch('/bsai_tryon/engine/start', { method: 'POST' });
+    const j = await r.json();
+    log('引擎: ' + j.msg + (j.engine && j.engine.error ? ' / ' + j.engine.error : ''));
+    setBadge(j.ok ? '引擎就绪' : '引擎异常', j.ok);
+  } catch (e) {
+    log('启动请求失败: ' + e.message);
+    setBadge('引擎异常', false);
+  } finally {
+    btn.disabled = false;
+  }
 };
 $('btnRec').onclick = () => {
   if (!connected) { log('未连接引擎'); return; }
@@ -376,6 +406,7 @@ setInterval(() => {
   await listCams();
   navigator.mediaDevices.addEventListener?.('devicechange', listCams);
   log('工作台就绪，先选输入源再点连接');
+  setInterval(refreshStatus, 4000);   // 引擎状态常驻刷新，避免一直显示 “–”
 })();
 </script>
 </body>
